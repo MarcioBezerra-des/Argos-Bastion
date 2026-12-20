@@ -65,7 +65,7 @@ ssh argos-vm 'chmod 644 /tmp/argos-pg/* && sudo sh /tmp/argos-pg/setup-vm.sh && 
 | Item | Situação |
 |---|---|
 | Versão | 2.7.4, pacote `.deb` oficial com checksum e assinatura GPG conferidos |
-| Rede | Só `127.0.0.1:8200`, TLS com CA própria da VM (`/etc/argos/openbao-ca.pem`; chave da CA em `/etc/argos/openbao-ca/`, só root) |
+| Rede | Só `127.0.0.1:8200`, TLS com CA própria da VM (`/usr/local/share/argos/openbao-ca.pem`; chave da CA em `/etc/argos/openbao-ca/`, só root) |
 | Armazenamento | `pebbledb` em `/opt/openbao/data`, um nó |
 | Desbloqueio | **Manual**, Shamir com 3 chaves e mínimo 2. As chaves ficam só com o titular, nunca na VM nem no repositório |
 | Namespaces | `platform` e `tenants/<uuid-da-empresa>`, cada um com kv-v2 em `kv` |
@@ -76,7 +76,7 @@ ssh argos-vm 'chmod 644 /tmp/argos-pg/* && sudo sh /tmp/argos-pg/setup-vm.sh && 
 Primeira inicialização, feita pelo titular no terminal da VM, para as chaves não passarem por mais ninguém:
 
 ```sh
-export BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/etc/argos/openbao-ca.pem
+export BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/usr/local/share/argos/openbao-ca.pem
 bao operator init -key-shares=3 -key-threshold=2   # guardar as 3 chaves e o token root fora da VM
 bao operator unseal                                 # repetir 2 vezes, uma chave por vez
 sudo sh /opt/argos/deploy/openbao/configure.sh     # pede o token root e o revoga no fim

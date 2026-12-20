@@ -19,7 +19,8 @@ if [ ! -s "$ca_dir/ca.key" ]; then
 		-subj "/CN=Argos OpenBao CA" -keyout "$ca_dir/ca.key" -out "$ca_dir/ca.pem" 2>/dev/null
 	rm -f "$tls/tls.crt" "$tls/tls.key"
 fi
-install -m 644 "$ca_dir/ca.pem" /etc/argos/openbao-ca.pem
+install -d -m 755 -o root -g root /usr/local/share/argos
+install -m 644 "$ca_dir/ca.pem" /usr/local/share/argos/openbao-ca.pem
 
 if [ ! -s "$tls/tls.key" ] || ! openssl x509 -in "$tls/tls.crt" -noout -checkend 2592000 >/dev/null; then
 	umask 077
@@ -65,4 +66,4 @@ elif [ "$changed" = 1 ]; then
 	systemctl restart openbao
 fi
 echo "openbao status:"
-BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/etc/argos/openbao-ca.pem bao status || true
+BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/usr/local/share/argos/openbao-ca.pem bao status || true

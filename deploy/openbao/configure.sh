@@ -6,7 +6,7 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 export BAO_ADDR=https://127.0.0.1:8200
-export BAO_CACERT=/etc/argos/openbao-ca.pem
+export BAO_CACERT=/usr/local/share/argos/openbao-ca.pem
 
 trap 'exit 1' INT TERM HUP
 if [ -z "${BAO_TOKEN:-}" ]; then
