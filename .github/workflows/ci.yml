@@ -33,6 +33,8 @@ jobs:
       PGPASSWORD: ci-only-superuser
       ARGOS_TEST_OWNER_URL: postgres://argos_owner:ci-owner@127.0.0.1:5432/argos_test?sslmode=disable
       ARGOS_TEST_APP_URL: postgres://argos_app:ci-app@127.0.0.1:5432/argos_test?sslmode=disable
+      ARGOS_TEST_BAO_ADDR: http://127.0.0.1:18200
+      ARGOS_TEST_BAO_TOKEN: ci-only-root
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +47,15 @@ jobs:
           ARGOS_OWNER_PW: ci-owner
           ARGOS_APP_PW: ci-app
         run: psql -X -v ON_ERROR_STOP=1 -v db=argos_test -f deploy/postgres/bootstrap.sql
+      - name: Start OpenBao dev server
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/bao.tgz" https://github.com/openbao/openbao/releases/download/v2.7.4/openbao_2.7.4_linux_amd64.tar.gz
+          echo "07da74902ea02b35acf06dd5e446e02fd8dd982f82ca06a0ae6c4e27a38d0cd4  $RUNNER_TEMP/bao.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/bao.tgz" -C "$RUNNER_TEMP" bao
+          HOME="$RUNNER_TEMP" "$RUNNER_TEMP/bao" server -dev -dev-root-token-id=ci-only-root \
+            -dev-listen-address=127.0.0.1:18200 > "$RUNNER_TEMP/bao.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:18200/v1/sys/health >/dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/bao.log"; exit 1
       - name: Build
         run: go build ./...
       - name: Vet

@@ -60,6 +60,30 @@ scp deploy/postgres/bootstrap.sql deploy/postgres/setup-vm.sh argos-vm:/tmp/argo
 ssh argos-vm 'chmod 644 /tmp/argos-pg/* && sudo sh /tmp/argos-pg/setup-vm.sh && rm -rf /tmp/argos-pg'
 ```
 
+### 0.2 OpenBao (tarefa 1.5)
+
+| Item | Situação |
+|---|---|
+| Versão | 2.7.4, pacote `.deb` oficial com checksum e assinatura GPG conferidos |
+| Rede | Só `127.0.0.1:8200`, TLS com CA própria da VM (`/etc/argos/openbao-ca.pem`; chave da CA em `/etc/argos/openbao-ca/`, só root) |
+| Armazenamento | `pebbledb` em `/opt/openbao/data`, um nó |
+| Desbloqueio | **Manual**, Shamir com 3 chaves e mínimo 2. As chaves ficam só com o titular, nunca na VM nem no repositório |
+| Namespaces | `platform` e `tenants/<uuid-da-empresa>`, cada um com kv-v2 em `kv` |
+| Acesso do servidor | AppRole `argos-server`, política `deploy/openbao/argos-server.hcl`, token de 1 h renovável, válido só a partir de `127.0.0.1`. Credenciais em `/etc/argos/openbao-role-id` e `openbao-secret-id`, só root |
+| Auditoria | `/var/log/openbao/audit.log` |
+| Token root | Revogado ao fim da configuração. Para administrar de novo: `bao operator generate-root` com as chaves de desbloqueio |
+
+Primeira inicialização, feita pelo titular no terminal da VM, para as chaves não passarem por mais ninguém:
+
+```sh
+export BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/etc/argos/openbao-ca.pem
+bao operator init -key-shares=3 -key-threshold=2   # guardar as 3 chaves e o token root fora da VM
+bao operator unseal                                 # repetir 2 vezes, uma chave por vez
+sudo sh /opt/argos/deploy/openbao/configure.sh     # pede o token root e o revoga no fim
+```
+
+Depois de cada reinício da VM: `bao operator unseal` duas vezes.
+
 Desenvolvimento a partir do PC: túnel SSH para o PostgreSQL da VM, sem abrir a porta 5432 na rede.
 
 ```sh

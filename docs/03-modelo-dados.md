@@ -91,12 +91,12 @@ Ações que sempre geram registro na auditoria:
 
 | Caminho | Conteúdo |
 |---|---|
-| `ns/<tenant>/kv/connectors/<id>` | Tokens de API, usuário e senha de integração |
-| `ns/<tenant>/kv/targets/<id>` | Credenciais do Bastion |
-| `ns/<tenant>/transit/recordings` | Chave de cifra das gravações de sessão |
-| `ns/platform/kv/mfa/<user>` | Segredos TOTP |
+| `tenants/<tenant>/kv/connectors/<id>` | Tokens de API, usuário e senha de integração |
+| `tenants/<tenant>/kv/targets/<id>` | Credenciais do Bastion |
+| `tenants/<tenant>/transit/recordings` | Chave de cifra das gravações de sessão (Fase 3) |
+| `platform/kv/mfa/<user>` | Segredos TOTP |
 
-Nesses caminhos, `<tenant>` é a empresa e `<id>` é o registro dono do segredo. O banco guarda só esse caminho, na coluna `*_ref`.
+Nesses caminhos, `tenants/<tenant>` é o namespace da empresa (UUID) e `<id>` é o registro dono do segredo. O banco guarda só a referência relativa, como `connectors/<id>`, na coluna `*_ref`. O namespace vem sempre da empresa da requisição (`tenancy.Scope`), nunca do valor gravado, então uma referência copiada para outra empresa não alcança o segredo original.
 
 ## 6. Retenção (proposta, a confirmar por empresa)
 
