@@ -1,16 +1,10 @@
 package db_test
 
-// Integration tests against a real PostgreSQL prepared with deploy/postgres/bootstrap.sql.
-//
-//   ARGOS_TEST_OWNER_URL  connection as argos_owner to a database whose name ends in _test
-//   ARGOS_TEST_APP_URL    connection as argos_app to the same database
-//
-// Without them the tests are skipped locally and fail in CI.
+// Integration tests against a real PostgreSQL; see package dbtest for the environment.
 
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 
@@ -19,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/MarcioBezerra-des/Argos-Bastion/internal/platform/db"
+	"github.com/MarcioBezerra-des/Argos-Bastion/internal/platform/dbtest"
 	"github.com/MarcioBezerra-des/Argos-Bastion/internal/tenancy"
 )
 
@@ -29,6 +24,7 @@ var platformTablesWithTenantID = map[string]bool{
 }
 
 type env struct {
+	*dbtest.Env
 	owner, app *pgxpool.Pool
 	tenantA    string
 	tenantB    string
@@ -38,66 +34,10 @@ type env struct {
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	ownerURL, appURL := os.Getenv("ARGOS_TEST_OWNER_URL"), os.Getenv("ARGOS_TEST_APP_URL")
-	if ownerURL == "" || appURL == "" {
-		if os.Getenv("CI") != "" {
-			t.Fatal("ARGOS_TEST_OWNER_URL and ARGOS_TEST_APP_URL are required in CI")
-		}
-		t.Skip("database URLs not set")
-	}
-	ctx := t.Context()
-
-	owner, err := db.Open(ctx, ownerURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(owner.Close)
-
-	var name string
-	if err := owner.QueryRow(ctx, "SELECT current_database()").Scan(&name); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasSuffix(name, "_test") {
-		t.Fatalf("refusing to reset database %q: name must end in _test", name)
-	}
-	for _, q := range []string{
-		"DROP SCHEMA IF EXISTS argos CASCADE",
-		"CREATE SCHEMA argos",
-		"REVOKE ALL ON SCHEMA argos FROM PUBLIC",
-		"GRANT USAGE ON SCHEMA argos TO argos_app",
-	} {
-		if _, err := owner.Exec(ctx, q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-	}
-	if _, err := db.Migrate(ctx, owner); err != nil {
-		t.Fatal(err)
-	}
-
-	app, err := db.Open(ctx, appURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(app.Close)
-
-	e := &env{owner: owner, app: app}
-	for _, p := range []struct {
-		slug       string
-		tenant, st *string
-	}{{"alfa", &e.tenantA, &e.siteA}, {"beta", &e.tenantB, &e.siteB}} {
-		if err := owner.QueryRow(ctx,
-			"INSERT INTO tenants (name, slug) VALUES ($1, $2) RETURNING id::text",
-			"Empresa "+p.slug, p.slug).Scan(p.tenant); err != nil {
-			t.Fatal(err)
-		}
-		err := tenancy.InTx(ctx, app, *p.tenant, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, "INSERT INTO sites (tenant_id, name) VALUES ($1, 'Matriz') RETURNING id::text",
-				*p.tenant).Scan(p.st)
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	d := dbtest.New(t)
+	e := &env{Env: d, owner: d.Owner, app: d.App}
+	e.tenantA, e.tenantB = d.Tenant(t, "alfa"), d.Tenant(t, "beta")
+	e.siteA, e.siteB = d.Site(t, e.tenantA, "Matriz"), d.Site(t, e.tenantB, "Matriz")
 	return e
 }
 
@@ -280,7 +220,7 @@ func TestGarbageTenantSettingFailsClosed(t *testing.T) {
 func TestSessionSetDoesNotLeakThroughPool(t *testing.T) {
 	e := setup(t)
 	ctx := t.Context()
-	u := os.Getenv("ARGOS_TEST_APP_URL")
+	u := e.AppURL
 	sep := "?"
 	if strings.Contains(u, "?") {
 		sep = "&"

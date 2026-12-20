@@ -154,7 +154,7 @@ sequenceDiagram
 | Toda tabela de cliente tem `tenant_id` | Coluna `NOT NULL`, chave estrangeira para `tenants` e índice composto |
 | RLS ativa | `ENABLE` e `FORCE ROW LEVEL SECURITY`. A política compara com `current_setting('app.tenant_id')` |
 | A aplicação não ignora a RLS | O papel `argos_app` não é dono das tabelas e não tem `BYPASSRLS`. As migrações usam o papel `argos_owner`, separado |
-| O tenant vem da sessão | O middleware lê a sessão, confere a atribuição técnico-empresa e roda `SET LOCAL app.tenant_id` dentro da transação |
+| A empresa vem da URL e é conferida a cada requisição | Rotas de empresa usam `/api/tenants/{tenant}/...`, para cada aba do navegador poder mostrar uma empresa. O `tenancy.Guard` pega o usuário da sessão e confere no banco, a cada requisição, a atribuição ativa (empresa ativa, usuário ativo). Sem atribuição, a resposta é 404, igual à de empresa inexistente. Os handlers usam `tenancy.Tx`, que define `app.tenant_id` só na transação (decisão de 2026-12-20, tarefa 1.4) |
 | Técnico com várias empresas | Tabela `tenant_assignments`. Após o login, a tela de escolha mostra "Geral" no topo e as empresas atribuídas em ordem alfabética. O "Geral" faz uma consulta por empresa atribuída, cada uma com seu `SET LOCAL app.tenant_id`, e junta os resultados na aplicação. Nunca faz uma consulta sem filtro |
 | Visão Geral é só leitura | No Geral, ações de escrita e de acesso, como reconhecer alerta ou abrir sessão no Bastion, primeiro trocam a empresa ativa para a empresa do item, com aviso visível. Assim cada ação roda com uma única empresa ativa |
 | Usuário do cliente | Atribuído a uma única empresa |
