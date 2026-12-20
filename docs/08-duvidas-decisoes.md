@@ -90,3 +90,13 @@ VMs do laboratório (fora do Argos, montadas pelo titular):
 | DC Windows Server Core | 2 | 2 a 3 GB | 40 GB |
 | Wazuh 4.14, tudo em uma VM | 2 | 4 GB, indexador com 1 GB de heap | 50 GB |
 | UniFi OS Server | 2 | 2 a 4 GB | 50 GB, SSD |
+
+## Riscos aceitos na tarefa 1.5 (2026-12-20, revisão de segurança do cofre)
+
+| # | Risco | Decisão |
+|---|---|---|
+| 1 | O servidor Argos usa uma única identidade no OpenBao para todas as empresas. O isolamento entre empresas no cofre depende do cliente Go, que tira o namespace do `tenancy.Scope` | Aceito, igual ao banco. Um comprometimento do processo do Argos alcança todos os segredos. Mitigação: política sem acesso a `sys/`, auditoria em arquivo, segredo do AppRole com validade de 90 dias e válido só de `127.0.0.1` |
+| 2 | O sudo sem senha do `admti` anula, na prática, o "só root" de `/etc/argos` | Temporário. Remover `/etc/sudoers.d/argos-setup` ao fim da montagem |
+| 3 | O servidor Argos ainda não roda como serviço. Ele vai precisar ler a CA e as credenciais do AppRole | Na publicação do serviço: usuário próprio `argos` e `LoadCredential` do systemd, sem dar acesso a `/etc/argos` |
+| 4 | Não há remoção de empresa no cofre (offboarding) | Entra com a lixeira e a remoção definitiva |
+| 5 | `disable_mlock = true` permite que chaves em memória vão para o swap | Swap desligado na VM em 2026-12-20 (`/etc/fstab` com backup em `/etc/fstab.bak`) |

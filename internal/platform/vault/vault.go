@@ -45,6 +45,22 @@ type Config struct {
 	SecretID   string
 }
 
+// String hides the secret ID, so printing a Config never leaks it.
+func (c Config) String() string {
+	return fmt.Sprintf("vault.Config{Addr:%q CACertFile:%q RoleID:%q SecretID:[redacted]}", c.Addr, c.CACertFile, c.RoleID)
+}
+
+// GoString hides the secret ID in %#v output.
+func (c Config) GoString() string { return c.String() }
+
+// LogValue hides the secret ID in structured logs.
+func (c Config) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("addr", c.Addr), slog.String("role_id", c.RoleID))
+}
+
+// minLoginInterval keeps a renewal problem from turning into a tight login loop.
+const minLoginInterval = 5 * time.Second
+
 // Client is an authenticated OpenBao client. It renews its token in the background.
 type Client struct {
 	mu  sync.RWMutex
@@ -99,26 +115,37 @@ func checkAddr(cfg Config) error {
 	return fmt.Errorf("vault: address %q must use https (http only on loopback)", cfg.Addr)
 }
 
+// login authenticates on a separate client so the network call does not hold the lock;
+// only the token swap happens under it.
 func (c *Client) login(ctx context.Context) (*openbao.Secret, error) {
 	auth, err := approle.NewAppRoleAuth(c.cfg.RoleID, &approle.SecretID{FromString: c.cfg.SecretID})
 	if err != nil {
 		return nil, fmt.Errorf("vault: approle: %w", err)
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	secret, err := c.api.Auth().Login(ctx, auth)
+	c.mu.RLock()
+	lc, err := c.api.Clone()
+	c.mu.RUnlock()
+	if err != nil {
+		return nil, fmt.Errorf("vault: clone: %w", err)
+	}
+	lc.ClearNamespace()
+	secret, err := lc.Auth().Login(ctx, auth)
 	if err != nil {
 		return nil, fmt.Errorf("vault: login: %w", err)
 	}
 	if secret == nil || secret.Auth == nil {
 		return nil, errors.New("vault: login returned no token")
 	}
+	c.mu.Lock()
+	c.api.SetToken(secret.Auth.ClientToken)
+	c.mu.Unlock()
 	return secret, nil
 }
 
 // renew keeps the token alive and logs in again when it can no longer be renewed.
 func (c *Client) renew(ctx context.Context, secret *openbao.Secret) {
 	for ctx.Err() == nil {
+		started := time.Now()
 		c.mu.RLock()
 		w, err := c.api.NewLifetimeWatcher(&openbao.LifetimeWatcherInput{Secret: secret})
 		c.mu.RUnlock()
@@ -134,6 +161,13 @@ func (c *Client) renew(ctx context.Context, secret *openbao.Secret) {
 		}
 		if err != nil {
 			c.log.WarnContext(ctx, "vault token renewal failed; logging in again", slog.Any("error", err))
+		}
+		if wait := minLoginInterval - time.Since(started); wait > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
 		}
 		for ctx.Err() == nil {
 			if secret, err = c.login(ctx); err == nil {
@@ -179,12 +213,30 @@ func (c *Client) EnsureTenant(ctx context.Context, tenantID string) error {
 			return fmt.Errorf("vault: create namespace: %w", err)
 		}
 	}
-	err = c.ns(ns).Sys().MountWithContext(ctx, "kv", &openbao.MountInput{
-		Type:    "kv",
-		Options: map[string]string{"version": "2"},
-	})
-	if err != nil && !strings.Contains(err.Error(), "path is already in use") {
-		return fmt.Errorf("vault: mount kv: %w", err)
+	nc := c.ns(ns)
+	mount, err := nc.Logical().ReadWithContext(ctx, "sys/mounts/kv")
+	if err != nil {
+		var re *openbao.ResponseError
+		if !errors.As(err, &re) || (re.StatusCode != 400 && re.StatusCode != 404) {
+			return fmt.Errorf("vault: read kv mount: %w", err)
+		}
+		mount = nil
+	}
+	if mount == nil {
+		err = nc.Sys().MountWithContext(ctx, "kv", &openbao.MountInput{
+			Type:    "kv",
+			Options: map[string]string{"version": "2"},
+		})
+		if err != nil {
+			return fmt.Errorf("vault: mount kv: %w", err)
+		}
+		return nil
+	}
+	typ, _ := mount.Data["type"].(string)
+	opts, _ := mount.Data["options"].(map[string]any)
+	version, _ := opts["version"].(string)
+	if typ != "kv" || version != "2" {
+		return fmt.Errorf("vault: %s/kv is %s version %q, want kv version 2", ns, typ, version)
 	}
 	return nil
 }

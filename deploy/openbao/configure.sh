@@ -1,22 +1,24 @@
 #!/bin/sh
 # One-time OpenBao configuration for Argos. Run by the owner with sudo after init and unseal.
 # Asks for the root token without echo, configures everything, then REVOKES the root token.
-# Safe to re-run with a new root token (bao operator generate-root).
+# Re-run with a new root token (bao operator generate-root) to rotate the AppRole secret ID.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 export BAO_ADDR=https://127.0.0.1:8200
 export BAO_CACERT=/etc/argos/openbao-ca.pem
 
+trap 'exit 1' INT TERM HUP
 if [ -z "${BAO_TOKEN:-}" ]; then
 	printf 'Root token: '
+	trap 'stty echo' EXIT
 	stty -echo
 	read -r BAO_TOKEN
 	stty echo
 	printf '\n'
 	export BAO_TOKEN
 fi
-trap 'bao token revoke -self >/dev/null 2>&1 && echo "root token revoked" || echo "WARNING: revoke the root token by hand"' EXIT
+trap 'stty echo 2>/dev/null; bao token revoke -self >/dev/null 2>&1 && echo "root token revoked" || echo "WARNING: revoke the root token by hand"' EXIT
 
 # Audit log of every request (values are HMAC-hashed by OpenBao).
 install -d -m 750 -o openbao -g openbao /var/log/openbao
@@ -34,9 +36,19 @@ bao auth list 2>/dev/null | grep -q '^approle/' || bao auth enable approle >/dev
 bao write auth/approle/role/argos-server \
 	token_policies=argos-server token_ttl=1h token_max_ttl=24h \
 	token_bound_cidrs=127.0.0.1/32 secret_id_bound_cidrs=127.0.0.1/32 \
-	secret_id_ttl=0 secret_id_num_uses=0 >/dev/null
+	secret_id_ttl=2160h secret_id_num_uses=0 >/dev/null
+
+# Rotate: destroy every existing secret ID, then issue one new one (valid 90 days).
+for acc in $(bao list -format=json auth/approle/role/argos-server/secret-id 2>/dev/null | tr -d '[]", ' ); do
+	bao write -f auth/approle/role/argos-server/secret-id-accessor/destroy secret_id_accessor="$acc" >/dev/null
+done
 
 umask 077
-bao read -field=role_id auth/approle/role/argos-server/role-id > /etc/argos/openbao-role-id
-bao write -f -field=secret_id auth/approle/role/argos-server/secret-id > /etc/argos/openbao-secret-id
-echo "AppRole credentials written to /etc/argos (root only)"
+tmp=$(mktemp -d /etc/argos/.approle.XXXXXX)
+bao read -field=role_id auth/approle/role/argos-server/role-id > "$tmp/role-id"
+bao write -f -field=secret_id auth/approle/role/argos-server/secret-id > "$tmp/secret-id"
+[ -s "$tmp/role-id" ] && [ -s "$tmp/secret-id" ]
+mv "$tmp/role-id" /etc/argos/openbao-role-id
+mv "$tmp/secret-id" /etc/argos/openbao-secret-id
+rmdir "$tmp"
+echo "AppRole credentials written to /etc/argos (root only); secret ID expires in 90 days: re-run this script to rotate"

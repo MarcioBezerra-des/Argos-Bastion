@@ -227,3 +227,64 @@ func TestRejectsPlainHTTPOutsideLoopback(t *testing.T) {
 		t.Fatalf("err = %v, want https requirement", err)
 	}
 }
+
+func TestEnsureTenantRejectsWrongMount(t *testing.T) {
+	h := setup(t)
+	ctx := t.Context()
+	odd := strings.TrimPrefix(string(newRef(t)), "connectors/")
+	if _, err := h.root.WithNamespace("tenants").Logical().WriteWithContext(ctx, "sys/namespaces/"+odd, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.root.WithNamespace("tenants/"+odd).Sys().MountWithContext(ctx, "kv",
+		&openbao.MountInput{Type: "kv", Options: map[string]string{"version": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.client.EnsureTenant(ctx, odd); err == nil || !strings.Contains(err.Error(), "want kv version 2") {
+		t.Fatalf("err = %v, want wrong-mount error", err)
+	}
+}
+
+func TestConfigHidesSecretID(t *testing.T) {
+	cfg := vault.Config{Addr: "https://127.0.0.1:8200", RoleID: "r", SecretID: "nao-deve-aparecer"} //nolint:gosec // fictitious value checked for redaction
+	for _, out := range []string{fmt.Sprint(cfg), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg)} {
+		if strings.Contains(out, "nao-deve-aparecer") {
+			t.Fatalf("secret ID printed: %s", out)
+		}
+	}
+}
+
+// Policy checks the guard relies on: no destroy, no metadata delete, no listing of companies,
+// no engine changes in the platform namespace.
+func TestServerTokenCannotDestroyOrEnumerate(t *testing.T) {
+	h := setup(t)
+	ctx := t.Context()
+	ref := string(newRef(t))
+	if err := h.client.Put(scoped(ctx, tenantA), vault.Ref(ref), map[string]string{"value": "v"}); err != nil {
+		t.Fatal(err)
+	}
+	ns := h.server.WithNamespace("tenants/" + tenantA)
+	checks := []struct {
+		name string
+		call func() error
+	}{
+		{"destroy versions", func() error {
+			_, err := ns.Logical().WriteWithContext(ctx, "kv/destroy/"+ref, map[string]any{"versions": []int{1}})
+			return err
+		}},
+		{"delete metadata", func() error { _, err := ns.Logical().DeleteWithContext(ctx, "kv/metadata/"+ref); return err }},
+		{"list companies", func() error {
+			_, err := h.server.WithNamespace("tenants").Logical().ListWithContext(ctx, "sys/namespaces")
+			return err
+		}},
+		{"mount in platform", func() error {
+			_, err := h.server.WithNamespace("platform").Logical().WriteWithContext(ctx, "sys/mounts/evil", map[string]any{"type": "kv"})
+			return err
+		}},
+	}
+	for _, c := range checks {
+		var re *openbao.ResponseError
+		if err := c.call(); !errors.As(err, &re) || re.StatusCode != 403 {
+			t.Errorf("%s: err = %v, want 403", c.name, err)
+		}
+	}
+}
