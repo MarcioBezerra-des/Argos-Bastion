@@ -1,0 +1,23 @@
+#!/bin/sh
+# Pre-commit: secrets scan on staged changes, gofmt, vet and tests.
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+if command -v gitleaks >/dev/null 2>&1; then
+	gitleaks git --pre-commit --staged --redact --no-banner
+else
+	echo "pre-commit: gitleaks not found; install it (see README)." >&2
+	exit 1
+fi
+
+staged_go=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
+if [ -n "$staged_go" ]; then
+	unformatted=$(gofmt -l $staged_go)
+	if [ -n "$unformatted" ]; then
+		echo "pre-commit: run gofmt on:" >&2
+		echo "$unformatted" >&2
+		exit 1
+	fi
+	go vet ./...
+	go test -count=1 ./...
+fi
