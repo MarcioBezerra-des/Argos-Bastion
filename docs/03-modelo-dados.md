@@ -20,7 +20,10 @@ Segredos nunca ficam no banco: o banco guarda só a referência ao caminho no Op
 | Exclusão lógica | `deleted_at timestamptz`, `deleted_by uuid`. A lixeira é a consulta `deleted_at IS NOT NULL` |
 | Remoção definitiva | Job diário remove o que está na lixeira há mais de 30 dias, com registro na auditoria |
 | Concorrência | `version int` para controle otimista nas tabelas editáveis |
-| RLS | `ENABLE` e `FORCE`. Política `tenant_id = current_setting('app.tenant_id')::uuid` para leitura e escrita |
+| RLS | `ENABLE` e `FORCE`. Política `tenant_id = current_tenant()` em `USING` e `WITH CHECK`. A função lê `app.tenant_id` e devolve nulo quando ele não está definido, o que não casa com nenhuma linha |
+| Referência entre tabelas de empresa | A tabela pai tem `UNIQUE (tenant_id, id)`. A filha referencia `(tenant_id, pai_id)`, para nunca apontar para um registro de outra empresa |
+| Privilégios do `argos_app` | Só `GRANT` explícito em cada migração. Tabelas de empresa não recebem `DELETE`: a remoção definitiva é um job separado |
+| Guarda automática | Um teste de integração lista toda tabela com `tenant_id` e falha se faltar RLS, `FORCE`, política, ou se o `argos_app` tiver `DELETE`. Exceções de plataforma ficam numa lista no teste, com motivo na migração |
 | Proibição | `UPDATE` e `DELETE` sem `WHERE` bloqueados por revisão e por lint de SQL |
 
 ## 2. Plataforma (sem `tenant_id`)

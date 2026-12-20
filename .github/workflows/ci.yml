@@ -15,6 +15,24 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: ci-only-superuser
+      ARGOS_TEST_OWNER_URL: postgres://argos_owner:ci-owner@127.0.0.1:5432/argos_test?sslmode=disable
+      ARGOS_TEST_APP_URL: postgres://argos_app:ci-app@127.0.0.1:5432/argos_test?sslmode=disable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,6 +40,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Bootstrap test database
+        env:
+          ARGOS_OWNER_PW: ci-owner
+          ARGOS_APP_PW: ci-app
+        run: psql -X -v ON_ERROR_STOP=1 -v db=argos_test -f deploy/postgres/bootstrap.sql
       - name: Build
         run: go build ./...
       - name: Vet

@@ -38,6 +38,22 @@ Configuração por variáveis de ambiente:
 | `ARGOS_HTTP_ADDR` | `127.0.0.1:8080` | `host:porta` |
 | `ARGOS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
+## Banco de dados
+
+PostgreSQL 18. `deploy/postgres/bootstrap.sql` cria os papéis `argos_owner` (migrações) e `argos_app` (servidor, sujeito à RLS) e o schema `argos`.
+
+```sh
+# Migrações (como argos_owner)
+ARGOS_DB_OWNER_URL=postgres://argos_owner:...@host:5432/argos go run ./cmd/argos-migrate
+
+# Testes de isolamento entre empresas (banco cujo nome termina em _test; é recriado)
+ARGOS_TEST_OWNER_URL=postgres://argos_owner:...@host:5432/argos_test \
+ARGOS_TEST_APP_URL=postgres://argos_app:...@host:5432/argos_test \
+go test ./internal/platform/db/
+```
+
+Sem essas variáveis os testes de banco são pulados localmente e falham no CI.
+
 ## Estrutura
 
 | Pasta | Conteúdo |

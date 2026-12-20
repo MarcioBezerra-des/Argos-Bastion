@@ -56,3 +56,13 @@ Pedido do titular: logo após o login aparece a lista de empresas em ordem alfab
 | Geral e segurança | Uma consulta por empresa com RLS, juntada na aplicação. Ações trocam antes para a empresa do item | Mantém a RLS por empresa e uma empresa ativa em cada ação |
 
 Detalhe em `06-direcao-visual.md`, seção 3.0, e em `02-arquitetura.md`, seção 5.
+
+## Riscos aceitos na tarefa 1.3 (2026-12-20, revisão de segurança)
+
+| # | Risco | Decisão |
+|---|---|---|
+| 1 | O `argos_app` lê todas as linhas das tabelas de plataforma (`tenants`, `users`, `user_identities`, `tenant_assignments`). Uma falha numa rota pode expor o diretório de usuários | Hoje só `SELECT`, sem escrita. Nas tarefas 1.6 a 1.8, avaliar papel separado ou funções `SECURITY DEFINER` estreitas para login e administração, e RLS por vínculo em `users` |
+| 2 | Na VM de demonstração, `argos` e `argos_test` usam os mesmos papéis e senhas | Aceito só na demonstração, com dados fictícios. Na produção, o banco de teste fica em outro servidor e com outros papéis |
+| 3 | O teste de integração recria o schema do `argos_test`. Dois pacotes com testes de banco rodando em paralelo vão colidir | Quando surgir o segundo pacote: um banco por pacote ou `go test -p 1` para os testes de banco |
+| 4 | Cada migração roda numa transação. `CREATE INDEX CONCURRENTLY` e `COMMIT` dentro do arquivo não funcionam | Regra: essas operações ficam fora do migrador, em passo manual documentado |
+| 5 | `FORCE` também vale para o `argos_owner`. Migração de dados em tabela de empresa sem `app.tenant_id` afeta zero linhas sem erro | Documentado no topo da `0001_init.sql`. Migração de dados define a empresa por iteração |

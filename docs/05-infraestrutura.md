@@ -40,6 +40,34 @@ Orçamento de memória aproximado, a confirmar na Fase 1:
 
 Sobram 3 GB para build e picos. Para compilar o front, pode ser melhor fazer o build no PC e copiar o `dist/` para a VM.
 
+### 0.1 Estado montado (2026-12-20)
+
+| Item | Situação |
+|---|---|
+| Sistema | Ubuntu Server 26.04.1 LTS, hostname `argos-bastion`, IP na rede de casa (fora do repositório) |
+| SSH | Só chave ed25519. Login por senha desligado em `/etc/ssh/sshd_config.d/00-argos.conf` |
+| sudo | `sudo-rs`. Sudo sem senha temporário em `/etc/sudoers.d/argos-setup`, a remover ao fim da montagem |
+| PostgreSQL | 18.7 do Ubuntu, escuta só em `localhost`, autenticação `scram-sha-256` |
+| Bancos | `argos` (demonstração) e `argos_test` (testes de integração, recriado a cada execução) |
+| Papéis | `argos_owner` (dono do schema, migrações) e `argos_app` (servidor, sem `BYPASSRLS`) |
+| Senhas | Geradas na VM em `/etc/argos/db-*.pw`, root e modo 600. Nunca saem em log nem vão ao repositório |
+
+Montagem do banco (idempotente):
+
+```sh
+ssh argos-vm 'mkdir -m 755 -p /tmp/argos-pg'
+scp deploy/postgres/bootstrap.sql deploy/postgres/setup-vm.sh argos-vm:/tmp/argos-pg/
+ssh argos-vm 'chmod 644 /tmp/argos-pg/* && sudo sh /tmp/argos-pg/setup-vm.sh && rm -rf /tmp/argos-pg'
+```
+
+Desenvolvimento a partir do PC: túnel SSH para o PostgreSQL da VM, sem abrir a porta 5432 na rede.
+
+```sh
+ssh -f -N -L 15432:127.0.0.1:5432 argos-vm
+# ARGOS_TEST_OWNER_URL / ARGOS_TEST_APP_URL apontam para 127.0.0.1:15432/argos_test
+# ARGOS_DB_OWNER_URL aponta para 127.0.0.1:15432/argos (go run ./cmd/argos-migrate)
+```
+
 As seções abaixo descrevem a **produção futura** na rede da consultoria, que vale depois que a proposta for aceita.
 
 ## 1. Máquinas virtuais (VMware, Ubuntu Server 26.04 LTS mínimo, `open-vm-tools`)
