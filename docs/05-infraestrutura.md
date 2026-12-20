@@ -71,7 +71,7 @@ ssh argos-vm 'chmod 644 /tmp/argos-pg/* && sudo sh /tmp/argos-pg/setup-vm.sh && 
 | Namespaces | `platform` e `tenants/<uuid-da-empresa>`, cada um com kv-v2 em `kv` |
 | Acesso do servidor | AppRole `argos-server`, política `deploy/openbao/argos-server.hcl`, token de 1 h renovável, válido só a partir de `127.0.0.1`. Credenciais em `/etc/argos/openbao-role-id` e `openbao-secret-id`, só root |
 | Auditoria | `/var/log/openbao/audit.log`, declarada no `openbao.hcl` (o OpenBao recusa auditoria criada pela API) e aplicada com SIGHUP, sem trancar o cofre |
-| Token root | Revogado ao fim da configuração. Para administrar de novo: `bao operator generate-root` com as chaves de desbloqueio |
+| Token root | Revogado ao fim da configuração. Para administrar de novo, ver o procedimento abaixo |
 
 Primeira inicialização, feita pelo titular no terminal da VM, para as chaves não passarem por mais ninguém:
 
@@ -84,15 +84,13 @@ sudo sh /opt/argos/deploy/openbao/configure.sh     # pede o token root e o revog
 
 Depois de cada reinício da VM: `bao operator unseal` duas vezes.
 
-Novo token root (para rodar o `configure.sh` de novo, por exemplo para trocar o secret ID), com 2 das 3 chaves:
+Novo token root (para rodar o `configure.sh` de novo, por exemplo para trocar o secret ID). Desde a versão 2.6 o `bao operator generate-root` exige um token válido, e o token root é revogado ao fim da configuração. A rota antiga sem login (`/sys/generate-root`) vem desligada desde a 2.5.3. Caminho previsto, **ainda não testado**:
 
-```sh
-bao operator generate-root -generate-otp           # anotar o OTP
-bao operator generate-root -init -otp=<OTP>        # anotar o Nonce
-bao operator generate-root -nonce=<Nonce>          # repetir 2 vezes, uma chave por vez; no fim sai o Encoded Token
-bao operator generate-root -decode=<Encoded Token> -otp=<OTP>   # mostra o token root
-sudo sh /opt/argos/deploy/openbao/configure.sh     # pede o token root e o revoga no fim
-```
+1. Acrescentar `disable_unauthed_generate_root_endpoints = false` ao bloco `listener` do `openbao.hcl`, reiniciar o OpenBao e desbloquear.
+2. Gerar o token pela rota antiga com 2 das 3 chaves (`PUT /v1/sys/generate-root/attempt` e `PUT /v1/sys/generate-root/update`) e decodificar com `bao operator generate-root -decode=<token> -otp=<otp>`.
+3. Rodar o `configure.sh`, tirar a linha do `openbao.hcl`, reiniciar e desbloquear.
+
+Antes da primeira troca do secret ID (90 dias), testar e trocar este texto por comandos exatos. Alternativa a avaliar: um papel de operador com política mínima só para a troca, sem token root.
 
 Desenvolvimento a partir do PC: túnel SSH para o PostgreSQL da VM, sem abrir a porta 5432 na rede.
 

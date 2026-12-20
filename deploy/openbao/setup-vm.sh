@@ -13,6 +13,7 @@ ca_dir=/etc/argos/openbao-ca
 install -d -m 700 -o root -g root /etc/argos "$ca_dir"
 install -d -m 700 -o openbao -g openbao "$tls"
 install -d -m 750 -o openbao -g openbao /var/log/openbao
+install -d -m 700 -o openbao -g openbao /opt/openbao/data
 
 if [ ! -s "$ca_dir/ca.key" ]; then
 	umask 077
