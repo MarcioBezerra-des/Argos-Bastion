@@ -1,0 +1,58 @@
+# 08. Dúvidas e decisões
+
+Fase 0 · 2026-12-19 · **Aprovada pelo titular em 2026-12-20**
+
+VM de demonstração criada pelo titular em 2026-12-20: Ubuntu Server 26.04.1 LTS, 6 vCPU, 8 GB, 150 GB, na rede doméstica. O endereço fica fora do repositório.
+
+## Decididas pelo titular (2026-12-19)
+
+| # | Pergunta | Recomendação | Resposta |
+|---|---|---|---|
+| 1 | Onde fica o servidor central e o que significa "web somente local"? | Rede da consultoria | **Rede da consultoria.** Técnicos fora da rede usam app ou VPN. Clientes só têm o coletor (`adr/0002`) |
+| 2 | Cada cliente tem Zabbix e Wazuh ou haverá instância central? | Misto | **Misto.** O conector suporta os dois modos (`adr/0003`) |
+| 3 | Há autorização para reaproveitar o protótipo e quem é o titular? | Só ideias, titular definido | **O titular é o autor do protótipo.** Pode usar como referência e copiar código, sem dados do cliente original |
+| 4 | Escala do primeiro ano? | Até 10 empresas, 1.000 equipamentos e 10 técnicos | **Até 10 empresas, 1.000 equipamentos e 10 técnicos** |
+| 5 | Quais apps primeiro? | Windows, depois Android | **Windows, depois Android.** iPhone fora (`adr/0004`) |
+| 6 | Qual cofre? | OpenBao | **OpenBao** (`adr/0001`) |
+| 7 | O escopo extra do protótipo entra no MVP? | | **Sim:** Modo TV, SLA com PDF, contas do AD e DCs, Snipe-IT, NetBox, UniFi e Oxidized |
+| 8 | VirusTotal? | Adiar com o conector pronto | **Adiar**, com o conector pronto |
+
+## Decididas pelo Sênior (opção mais segura, revisáveis)
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Versão do Wazuh | Suportar a 4.14.x primeiro e a 5.0 depois | A 5.0 tem uma semana e não tem atualização direta |
+| PostgreSQL | 18 ou 19 | Suporte até 2030 ou 2031 |
+| Mapa | Hospedado no próprio servidor (PMTiles) | Evita chave e limite da CARTO e fica compatível com a CSP (`adr/0005`) |
+| Animação | Só `motion` | Regra da Tarefa 01 |
+| Apps remotos | Gateway com TLS mútuo, sem WireGuard | Controle por aplicação e revogação por dispositivo. Confirmar em ADR na Fase 5 |
+
+## Ainda em aberto
+
+| # | Ponto | Recomendação |
+|---|---|---|
+| 1 | O protótipo foi feito como empregado ou prestador do cliente original? | Confirmar com um advogado se o cliente original tem direitos sobre o código antes de copiá-lo |
+| 2 | Destino do backup fora da consultoria | Armazenamento de objetos com bloqueio de objeto (imutável), num provedor brasileiro ou com região no Brasil |
+| 3 | Certificado de assinatura para o Windows | Cotar OV e Artifact Signing antes da Fase 5 |
+| 4 | Retenção de dados por empresa (LGPD) | Usar a proposta de `03-modelo-dados.md` e validar com cada cliente no contrato |
+| 5 | Política de privacidade e termos | Revisão jurídica antes da Fase 5 |
+| 6 | Modelo de negócio com a consultoria: licença de uso, venda ou sociedade | Definir antes da proposta. O código fica num repositório privado do titular até haver contrato |
+
+## Adendo (2026-12-19)
+
+O primeiro ambiente é uma **demonstração no PC do titular**: uma VM com 6 vCPU, 8 GB e 150 GB (ver `05-infraestrutura.md`, seção 0). Depois o titular apresenta à consultoria e faz a proposta. A produção na rede da consultoria (`adr/0002`) só acontece se a proposta for aceita.
+
+Na demonstração há **somente dados fictícios**. Não há Zabbix, Wazuh, AD, Entra ou equipamentos reais. Cada conector tem um modo fictício com o mesmo contrato do conector real, e a tela mostra "Dados de exemplo". Os critérios de pronto das fases que dependem de integração real (Zabbix, Wazuh, AD, Entra, Bastion em equipamento) são cumpridos com simuladores. A validação real fica para depois da proposta.
+
+## Adendo (2026-12-20): escolha de empresa após o login
+
+Pedido do titular: logo após o login aparece a lista de empresas em ordem alfabética, com o **Geral** no topo, reunindo todas.
+
+| Ponto | Decisão do Sênior | Motivo |
+|---|---|---|
+| Formato | Grade de cards, que vira lista em tela estreita. Sem carrossel | O carrossel esconde empresas. Com até 10 empresas, a grade mostra todas de uma vez |
+| Ordem | Geral fixo no topo. Empresas em ordem alfabética `pt-BR`, sem reordenar pelo estado | Posição estável ajuda a achar a empresa. O estado aparece no card com ícone e texto |
+| Quem vê | Só as empresas atribuídas ao usuário. Com uma única empresa, a tela é pulada | Evita mostrar empresa não atribuída e passo inútil |
+| Geral e segurança | Uma consulta por empresa com RLS, juntada na aplicação. Ações trocam antes para a empresa do item | Mantém a RLS por empresa e uma empresa ativa em cada ação |
+
+Detalhe em `06-direcao-visual.md`, seção 3.0, e em `02-arquitetura.md`, seção 5.

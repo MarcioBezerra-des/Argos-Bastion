@@ -1,0 +1,121 @@
+# 05. Infraestrutura
+
+Fase 0 · 2026-12-19 · Escala do primeiro ano: até 10 empresas, 1.000 equipamentos e 10 técnicos
+
+## Resultado
+
+Começar com duas VMs de produção na rede da consultoria:
+- **Argos**, com API, guacd, OpenBao e proxy;
+- **Banco**, com PostgreSQL.
+
+Um ambiente de teste separado espelha as duas VMs, sem dados reais. Zabbix, Wazuh e Kali ficam em VMs próprias.
+
+O backup segue a regra 3-2-1, com PITR e restauração testada todo mês.
+
+Os números de CPU, memória e disco são estimativas para a escala declarada. Ainda não foram medidos.
+
+## 0. Ambiente de demonstração (primeiro passo, decidido em 2026-12-19)
+
+O titular vai montar o Argos no próprio PC, mostrar à consultoria e então fazer a proposta. Por isso, até a proposta ser aceita, existe só este ambiente.
+
+| Item | Valor |
+|---|---|
+| Host | PC pessoal do titular, VMware |
+| VM | `argos-demo`: 6 vCPU, 8 GB de RAM, 150 GB de disco, Ubuntu Server 26.04 LTS mínimo |
+| Conteúdo | API Go, web, PostgreSQL, OpenBao, guacd e um coletor local, tudo na mesma VM |
+| Dados | Só fictícios, com o aviso "Dados de exemplo", e pelo menos duas empresas fictícias para mostrar o isolamento |
+| Fora da VM | Zabbix, Wazuh e Kali não entram na demonstração. Os conectores usam um modo de dados fictícios, que segue o mesmo contrato do conector real, com aviso "Dados de exemplo". Integração real só depois da proposta aceita |
+| Rede | Só a rede de casa. Nenhuma porta aberta para a internet. Nenhum equipamento ou credencial real de cliente |
+| Backup | Mesmo assim ativo: PITR e teste de restauração, porque fazem parte do critério da Fase 1 |
+
+Orçamento de memória aproximado, a confirmar na Fase 1:
+
+| Serviço | Memória |
+|---|---|
+| PostgreSQL | 2 GB |
+| OpenBao | 0,5 GB |
+| guacd | 0,5 a 1 GB, por sessão ativa |
+| API e coletor | 0,5 GB |
+| Sistema | 1 GB |
+
+Sobram 3 GB para build e picos. Para compilar o front, pode ser melhor fazer o build no PC e copiar o `dist/` para a VM.
+
+As seções abaixo descrevem a **produção futura** na rede da consultoria, que vale depois que a proposta for aceita.
+
+## 1. Máquinas virtuais (VMware, Ubuntu Server 26.04 LTS mínimo, `open-vm-tools`)
+
+| VM | vCPU | RAM | Disco | Função |
+|---|---|---|---|---|
+| `argos-app` | 4 | 8 GB | 80 GB SSD + volume de gravações | API Go, web, hub de coletores, gateway de apps, guacd, OpenBao |
+| `argos-db` | 4 | 16 GB | 200 GB SSD + volume de WAL | PostgreSQL 18 ou 19 |
+| `argos-test` | 4 | 8 GB | 100 GB | Teste com tudo numa VM só e dados fictícios |
+| Zabbix central | Conforme a documentação do Zabbix 8.0 | | | Para clientes sem Zabbix próprio |
+| Wazuh central | Conforme a documentação do Wazuh 4.14 | | | Para clientes sem Wazuh próprio |
+| Kali | 2 | 4 GB | 60 GB | Isolada, acessada só pelo Bastion |
+| Coletor (em cada cliente) | 1 a 2 | 1 a 2 GB | 20 GB | Ubuntu mínimo ou Windows Server. Binário Go único |
+
+Sinais de que é hora de crescer:
+- mais de 30 empresas;
+- mais de 5.000 equipamentos;
+- `security_events` acima de 100 GB.
+
+Nesses casos, separar o OpenBao numa VM própria e avaliar armazenamento dedicado para eventos.
+
+## 2. Rede e portas
+
+| Origem | Destino | Porta | Protocolo | Observação |
+|---|---|---|---|---|
+| Rede da consultoria | `argos-app` | 443 | HTTPS | Web. Só as redes da consultoria, no firewall e no servidor |
+| Internet (apps) | `argos-app` | 8443 | HTTPS com TLS mútuo | Gateway de apps. Só dispositivos aprovados. Publicado por NAT no firewall da consultoria |
+| Coletores (internet) | `argos-app` | 7443 | gRPC sobre TLS mútuo | Hub de coletores. Publicado por NAT |
+| `argos-app` | `argos-db` | 5432 | PostgreSQL com TLS | Só a partir da VM do Argos |
+| `argos-app` | OpenBao (local) | 8200 | HTTPS | Só loopback enquanto estiver na mesma VM |
+| `argos-app` | Zabbix e Wazuh centrais | 443, 55000, 9200 | HTTPS | Usuários de API somente leitura |
+| Administração | todas as VMs | 22 | SSH | Só a partir da rede de administração, com chave e MFA |
+| `argos-db` | destino de backup | conforme o destino | TLS | Envio do WAL e dos backups base |
+
+A alternativa ao gateway com TLS mútuo é o WireGuard. O gateway foi escolhido porque usa só a biblioteca padrão do Go, controla o acesso por aplicação e revoga cada dispositivo sem mexer em rede. A decisão fica registrada em ADR na Fase 5.
+
+## 3. Certificados
+
+- CA interna do Argos, com raiz offline, emite os certificados dos coletores e dos dispositivos.
+- O certificado web vem da CA interna da consultoria ou de ACME por DNS.
+- Validade curta (90 dias) com renovação automática.
+
+## 4. Ambientes
+
+| Item | Teste | Produção |
+|---|---|---|
+| Dados | Fictícios, marcados como "Dados de exemplo" | Reais |
+| Credenciais | Próprias | Próprias, nunca reaproveitadas |
+| Acesso da IA | Permitido | Proibido |
+| Mudanças | Livres | Só por migração versionada e deploy com backup antes |
+
+## 5. Backup e recuperação
+
+| Item | Como |
+|---|---|
+| Banco | Backup base diário e arquivamento contínuo do WAL (PITR), com ferramenta como pgBackRest, a confirmar na documentação |
+| OpenBao | Snapshot diário do armazenamento. Chaves de unseal guardadas fora do servidor |
+| Arquivos | Configurações, gravações de sessão e certificados |
+| Cifra | Todos os backups cifrados. A chave fica fora do servidor, com duas pessoas que conhecem o local |
+| Locais | 3 cópias, 2 mídias e 1 fora da consultoria, sendo uma imutável ou desconectada |
+| Antes de cada atualização | Backup e snapshot VMware. O snapshot não substitui o backup |
+| Teste | Restauração completa todo mês no ambiente de teste, com tempo e resultado registrados |
+
+### Passo a passo de recuperação (resumo; a versão completa sai na Fase 1)
+
+1. Declarar o incidente e congelar mudanças.
+2. Criar VMs novas a partir do modelo documentado.
+3. Restaurar o OpenBao a partir do snapshot e fazer o unseal com as chaves guardadas fora.
+4. Restaurar o PostgreSQL até o ponto desejado (PITR).
+5. Restaurar configurações e certificados.
+6. Validar o isolamento entre empresas e a auditoria.
+7. Reconectar os coletores. Se o servidor foi comprometido, reemitir todos os certificados.
+8. Registrar o tempo total e as lições aprendidas.
+
+## 6. Pendências
+
+- Destino do backup fora da consultoria (provedor e custo).
+- Certificado de assinatura de código para o Windows: OV ou Artifact Signing, com custo a cotar.
+- Confirmar os requisitos de hardware do Zabbix 8.0 e do Wazuh 4.14 para a escala.
