@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-time OpenBao configuration for Argos. Run by the owner with sudo after init and unseal.
 # Asks for the root token without echo, configures everything, then REVOKES the root token.
-# Re-run with a new root token (bao operator generate-root) to rotate the AppRole secret ID.
+# To rotate the AppRole secret ID later, run regenerate-root.sh (it calls this script).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,7 +20,7 @@ if [ -z "${BAO_TOKEN:-}" ]; then
 	export BAO_TOKEN
 fi
 if ! bao token lookup >/dev/null 2>&1; then
-	echo "token invalid or already revoked: create a new one with bao operator generate-root" >&2
+	echo "token invalid or already revoked: to rotate later use regenerate-root.sh" >&2
 	exit 1
 fi
 # Revoke the root token only on success. On failure it stays valid so the run can be

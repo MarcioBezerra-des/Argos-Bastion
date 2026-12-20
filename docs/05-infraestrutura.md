@@ -84,13 +84,14 @@ sudo sh /opt/argos/deploy/openbao/configure.sh     # pede o token root e o revog
 
 Depois de cada reinício da VM: `bao operator unseal` duas vezes.
 
-Novo token root (para rodar o `configure.sh` de novo, por exemplo para trocar o secret ID). Desde a versão 2.6 o `bao operator generate-root` exige um token válido, e o token root é revogado ao fim da configuração. A rota antiga sem login (`/sys/generate-root`) vem desligada desde a 2.5.3. Caminho previsto, **ainda não testado**:
+Novo token root, por exemplo para trocar o secret ID do servidor (vence a cada 90 dias): `sudo sh /opt/argos/deploy/openbao/regenerate-root.sh`. O script pede as chaves de desbloqueio três vezes, 2 chaves diferentes por vez, e no fim o cofre fica desbloqueado. Ele faz o seguinte:
 
-1. Acrescentar `disable_unauthed_generate_root_endpoints = false` ao bloco `listener` do `openbao.hcl`, reiniciar o OpenBao e desbloquear.
-2. Gerar o token pela rota antiga com 2 das 3 chaves (`PUT /v1/sys/generate-root/attempt` e `PUT /v1/sys/generate-root/update`) e decodificar com `bao operator generate-root -decode=<token> -otp=<otp>`.
-3. Rodar o `configure.sh`, tirar a linha do `openbao.hcl`, reiniciar e desbloquear.
+1. Liga a rota antiga sem login (`disable_unauthed_generate_root_endpoints = false`) e reinicia o OpenBao, que se tranca. Pede as chaves para desbloquear.
+2. Gera o token root pela rota antiga, pedindo as chaves de novo, e o decodifica localmente. O `bao operator generate-root -decode` não serve, porque consulta antes uma rota que exige login.
+3. Roda o `configure.sh` com esse token, e o `configure.sh` revoga o token no fim.
+4. Desliga a rota antiga, reinicia e pede as chaves para desbloquear.
 
-Antes da primeira troca do secret ID (90 dias), testar e trocar este texto por comandos exatos. Alternativa a avaliar: um papel de operador com política mínima só para a troca, sem token root.
+O script existe porque, desde a versão 2.6, o `bao operator generate-root` exige um token válido, e a rota antiga vem desligada desde a 2.5.3. Ela só muda com reinício, porque SIGHUP não aplica essa opção. Chaves e token não aparecem na tela, na linha de comando nem em arquivo. Se algo falhar, o script revoga o token, restaura a configuração e reinicia o OpenBao, que então precisa ser desbloqueado à mão. Ele foi testado de ponta a ponta, no caminho de sucesso e no de falha, num OpenBao descartável em 2026-12-20.
 
 Desenvolvimento a partir do PC: túnel SSH para o PostgreSQL da VM, sem abrir a porta 5432 na rede.
 
