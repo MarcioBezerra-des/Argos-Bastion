@@ -55,9 +55,10 @@ Regras:
 - Não escrever código do produto antes da aprovação da Fase 0.
 - O protótipo, numa pasta local fora do repositório, é **somente leitura**, inclusive por comando ou script.
 - Segredo encontrado: informar arquivo e linha, nunca o valor.
-- Nenhum acesso a produção ou a equipamento real.
+- Nenhum acesso a produção ou a equipamento de cliente. Exceção: o laboratório doméstico do titular (ver `docs/08-duvidas-decisoes.md`), só leitura e só depois que a credencial estiver no cofre.
 - Todo dado de cliente tem `tenant_id`, RLS e teste de isolamento.
-- Dado de demonstração sempre identificado como "Dados de exemplo".
+- Dado de demonstração sempre identificado como "Dados de exemplo". Dado do laboratório identificado como "Laboratório, dados reais".
+- Nenhum dado do laboratório (IP, número de série, configuração, credencial) vai para o repositório.
 - Pedir autorização antes de apagar arquivos, publicar, usar serviço pago ou fazer `git push`.
 
 ## Pronto significa

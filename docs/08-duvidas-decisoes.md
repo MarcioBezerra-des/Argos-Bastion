@@ -66,3 +66,27 @@ Detalhe em `06-direcao-visual.md`, seção 3.0, e em `02-arquitetura.md`, seçã
 | 3 | O teste de integração recria o schema do `argos_test`. Dois pacotes com testes de banco rodando em paralelo colidiriam | Resolvido na 1.4: o pacote `dbtest` serializa os pacotes com uma trava consultiva no banco |
 | 4 | Cada migração roda numa transação. `CREATE INDEX CONCURRENTLY` e `COMMIT` dentro do arquivo não funcionam | Regra: essas operações ficam fora do migrador, em passo manual documentado |
 | 5 | `FORCE` também vale para o `argos_owner`. Migração de dados em tabela de empresa sem `app.tenant_id` afeta zero linhas sem erro | Documentado no topo da `0001_init.sql`. Migração de dados define a empresa por iteração |
+
+## Laboratório doméstico como Empresa A (aprovado pelo titular em 2026-12-20)
+
+A demonstração passa a ter uma empresa com dados reais do laboratório do titular, além das empresas fictícias.
+
+| # | Regra |
+|---|---|
+| 1 | O laboratório do titular é ambiente de teste, não produção. Equipamento de cliente continua proibido |
+| 2 | A Empresa A aparece como "Laboratório, dados reais". A Empresa B continua fictícia, com "Dados de exemplo", para mostrar o isolamento |
+| 3 | Credencial de equipamento só entra no Argos depois do cofre (tarefa 1.5) |
+| 4 | Acesso só leitura: FortiGate com usuário de API de perfil leitura e host confiável igual ao IP da VM do Argos; MikroTik por SNMPv3 só leitura; FortiAPs lidos pelo FortiGate; switch UniFi Flex Mini lido pelo controlador UniFi |
+| 5 | Nenhum dado do laboratório (IP, número de série, configuração, credencial) entra no repositório público |
+| 6 | O Argos nunca executa ações no FortiGate do laboratório, que pode ser a saída de internet da casa |
+
+Equipamentos: FortiGate 60E, 2 FortiAP 221C, MikroTik, UniFi Switch Flex Mini.
+
+VMs do laboratório (fora do Argos, montadas pelo titular):
+
+| VM | vCPU | RAM | Disco |
+|---|---|---|---|
+| Zabbix 8.0 | 2 | 2 GB | 20 GB |
+| DC Windows Server Core | 2 | 2 a 3 GB | 40 GB |
+| Wazuh 4.14, tudo em uma VM | 2 | 4 GB, indexador com 1 GB de heap | 50 GB |
+| UniFi OS Server | 2 | 2 a 4 GB | 50 GB, SSD |
