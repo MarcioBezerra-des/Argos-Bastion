@@ -2,8 +2,8 @@
 # Configures the installed OpenBao package for Argos. Run with sudo on the VM; safe to re-run.
 # Creates a private CA (kept on the VM) and a server certificate for 127.0.0.1/localhost.
 # Does NOT initialize or unseal: the owner does that by hand (see docs/05-infraestrutura.md).
-# Restarts OpenBao only when its config or certificate changed, because a restart seals it
-# and it must then be unsealed by hand again.
+# When its config or certificate changed, OpenBao is reloaded with SIGHUP (stays unsealed).
+# A change to storage or listener address needs a manual restart, which seals it.
 set -eu
 changed=0
 
@@ -12,6 +12,7 @@ tls=/opt/openbao/tls
 ca_dir=/etc/argos/openbao-ca
 install -d -m 700 -o root -g root /etc/argos "$ca_dir"
 install -d -m 700 -o openbao -g openbao "$tls"
+install -d -m 750 -o openbao -g openbao /var/log/openbao
 
 if [ ! -s "$ca_dir/ca.key" ]; then
 	umask 077
@@ -62,8 +63,9 @@ systemctl enable openbao >/dev/null 2>&1
 if ! systemctl is-active --quiet openbao; then
 	systemctl start openbao
 elif [ "$changed" = 1 ]; then
-	echo "config or certificate changed: restarting OpenBao (it will need to be unsealed again)"
-	systemctl restart openbao
+	echo "config or certificate changed: reloading OpenBao (SIGHUP)"
+	systemctl kill -s HUP openbao
+	sleep 2
 fi
 echo "openbao status:"
 BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/usr/local/share/argos/openbao-ca.pem bao status || true

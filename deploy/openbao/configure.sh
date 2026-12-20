@@ -18,11 +18,17 @@ if [ -z "${BAO_TOKEN:-}" ]; then
 	printf '\n'
 	export BAO_TOKEN
 fi
+if ! bao token lookup >/dev/null 2>&1; then
+	echo "token invalid or already revoked: create a new one with bao operator generate-root" >&2
+	exit 1
+fi
 trap 'stty echo 2>/dev/null; bao token revoke -self >/dev/null 2>&1 && echo "root token revoked" || echo "WARNING: revoke the root token by hand"' EXIT
 
-# Audit log of every request (values are HMAC-hashed by OpenBao).
-install -d -m 750 -o openbao -g openbao /var/log/openbao
-bao audit list 2>/dev/null | grep -q '^file/' || bao audit enable file file_path=/var/log/openbao/audit.log
+# The audit device is declared in openbao.hcl (OpenBao refuses API-created ones). Refuse to go on without it.
+if ! bao audit list 2>/dev/null | grep -q '^file/'; then
+	echo "audit device file/ missing: run setup-vm.sh again" >&2
+	exit 1
+fi
 
 # Namespaces: "platform" for platform secrets, "tenants/<uuid>" for each company.
 for ns in platform tenants; do

@@ -70,7 +70,7 @@ ssh argos-vm 'chmod 644 /tmp/argos-pg/* && sudo sh /tmp/argos-pg/setup-vm.sh && 
 | Desbloqueio | **Manual**, Shamir com 3 chaves e mínimo 2. As chaves ficam só com o titular, nunca na VM nem no repositório |
 | Namespaces | `platform` e `tenants/<uuid-da-empresa>`, cada um com kv-v2 em `kv` |
 | Acesso do servidor | AppRole `argos-server`, política `deploy/openbao/argos-server.hcl`, token de 1 h renovável, válido só a partir de `127.0.0.1`. Credenciais em `/etc/argos/openbao-role-id` e `openbao-secret-id`, só root |
-| Auditoria | `/var/log/openbao/audit.log` |
+| Auditoria | `/var/log/openbao/audit.log`, declarada no `openbao.hcl` (o OpenBao recusa auditoria criada pela API) e aplicada com SIGHUP, sem trancar o cofre |
 | Token root | Revogado ao fim da configuração. Para administrar de novo: `bao operator generate-root` com as chaves de desbloqueio |
 
 Primeira inicialização, feita pelo titular no terminal da VM, para as chaves não passarem por mais ninguém:
@@ -83,6 +83,16 @@ sudo sh /opt/argos/deploy/openbao/configure.sh     # pede o token root e o revog
 ```
 
 Depois de cada reinício da VM: `bao operator unseal` duas vezes.
+
+Novo token root (para rodar o `configure.sh` de novo, por exemplo para trocar o secret ID), com 2 das 3 chaves:
+
+```sh
+bao operator generate-root -generate-otp           # anotar o OTP
+bao operator generate-root -init -otp=<OTP>        # anotar o Nonce
+bao operator generate-root -nonce=<Nonce>          # repetir 2 vezes, uma chave por vez; no fim sai o Encoded Token
+bao operator generate-root -decode=<Encoded Token> -otp=<OTP>   # mostra o token root
+sudo sh /opt/argos/deploy/openbao/configure.sh     # pede o token root e o revoga no fim
+```
 
 Desenvolvimento a partir do PC: túnel SSH para o PostgreSQL da VM, sem abrir a porta 5432 na rede.
 

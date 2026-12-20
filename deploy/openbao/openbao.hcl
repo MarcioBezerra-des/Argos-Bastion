@@ -17,3 +17,13 @@ listener "tcp" {
   tls_key_file    = "/opt/openbao/tls/tls.key"
   tls_min_version = "tls12"
 }
+
+# Audit log of every request (values are HMAC-hashed). Declared here because OpenBao
+# refuses to enable audit devices through the API. Applied on start and on SIGHUP.
+audit "file" "file" {
+  description = "Argos audit log"
+  options {
+    file_path = "/var/log/openbao/audit.log"
+    mode      = "0600"
+  }
+}
